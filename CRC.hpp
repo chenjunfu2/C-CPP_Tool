@@ -125,7 +125,7 @@ namespace CRC_TOOLS
 
 		[&] <size_t... i>(std::index_sequence<i...>) -> void
 		{
-			((uTmp = (uTmp & LowMask<UT, (1ULL << i)>) << (1ULL << i) | (uTmp & HighMask<UT, (1ULL << i)>) >> (1ULL << i)), ...);
+			((uTmp = (UT)(uTmp & LowMask<UT, (1ULL << i)>) << (1ULL << i) | (UT)(uTmp & HighMask<UT, (1ULL << i)>) >> (1ULL << i)), ...);
 		}(std::make_index_sequence<szExponent>{});
 
 		return std::bit_cast<T>(uTmp);
