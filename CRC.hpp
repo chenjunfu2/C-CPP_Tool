@@ -92,7 +92,7 @@ namespace CRC_TOOLS
  */
 	template<std::unsigned_integral UT, size_t S>
 	requires(S >= 1 && ((size_t)std::numeric_limits<UT>::digits % (2 * S) == 0))
-	inline constexpr UT LowMask = (UT)((~((UT)0)) / (UT)((UT)((UT)1 << S) + (UT)1));
+	inline constexpr UT LowMask = (UT)((UT)(~((UT)0)) / (UT)((UT)((UT)1 << S) + (UT)1));
 
 	template<std::unsigned_integral UT, size_t S>
 	requires(S >= 1 && ((size_t)std::numeric_limits<UT>::digits % (2 * S) == 0))
