@@ -49,52 +49,54 @@ namespace CRC_TOOLS
 		static constexpr size_t szTypeBits = BitsOfType;
 	};
 
+/*
+ * LowMask<UT, S>：低位交替掩码，每 2S 位为一个周期，低 S 位为 1、高 S 位为 0。
+ *   S=1 -> 0x55..   S=2 -> 0x33..   S=4 -> 0x0F..   S=8 -> 0x00FF..
+ * HighMask<UT, S>：高位交替掩码 低 S 位为 0、高 S 位为 1。
+ * 可以从 ~LowMask 或 LowMask << S 得到。
+ * 不直接计算高位交替掩码的原因是有溢出问题，从低位交替掩码二次运算得到高位交替掩码是最快的。
+ *
+ * 低位交替掩码
+ * 推导：
+ *   直接构造重复图案麻烦，但“掩码填满自己”很简单：
+ *   掩码左移 S 位后，其 1 恰好落在原掩码的空隙里，两者互补。
+ *   例如 S = 2：
+ *       0011 0011 -> mask
+ *     + 1100 1100 -> mask << 2
+ *     -----------
+ *       1111 1111 -> 全 1
+ *
+ *   两者的 1 不重叠，相加不进位，故 add 与 or 等效。
+ *   既然 mask 可以和 mask << S 构造出全 1，那么就可以利用等效的反向操作构造出 mask：
+ *   注意到：
+ *       mask + (mask << S)
+ *       = mask * 1 + mask * 2^S
+ *       = mask * (2^S + 1)
+ *   即：
+ *       mask * (2^S + 1) == 全 1
+ * 
+ *   把这个乘法倒过来：
+ *       mask == 全 1 / (2^S + 1)  // 整除，无余数
+ *   而：
+ *       全 1 == ~0
+ *   所以：
+ *       mask == ~0 / (2^S + 1)
+ *
+ * 前提：
+ *   1. 2S 整除位宽 W。否则最高处不是完整的空隙，左移会把 1 挤出最高位，乘法溢出，除法就倒不回来。
+ *   2. S < W，否则 UT(1) << S 溢出。
+ *
+ * 实现中各层类型转换 (UT)(...)：
+ *   uint8_t / uint16_t 参与运算时会整型提升为 int，~UT(0) 会变成 -1 而不是全 1。
+ *   逐层截回 UT，保证全程是 W 位无符号运算。
+ */
+	template<std::unsigned_integral UT, size_t S>
+	requires(S >= 1 && ((size_t)std::numeric_limits<UT>::digits % (2 * S) == 0))
+	inline constexpr UT LowMask = (UT)((~((UT)0)) / (UT)((UT)((UT)1 << S) + (UT)1));
 
-	template <typename T, size_t Shift>
-	requires (std::unsigned_integral<T> &&std::has_single_bit(sizeof(T) * 8) && std::has_single_bit(Shift))
-	constexpr T MaskR = []() noexcept -> T
-	{
-		constexpr size_t szBits = sizeof(T) * 8;
-
-		T tValue = 0;
-		T tBitOn = 1;
-
-		for (size_t i = 0; i < szBits; ++i)
-		{
-			size_t szGroup = i / Shift;
-			if (szGroup % 2 == 0)//交替组
-			{
-				tValue |= tBitOn;
-			}
-
-			tBitOn <<= 1;
-		}
-
-		return tValue;
-	}();
-
-	template <typename T, size_t Shift>
-	requires (std::unsigned_integral<T> &&std::has_single_bit(sizeof(T) * 8) && std::has_single_bit(Shift))
-	constexpr T MaskL = []() noexcept -> T
-	{
-		constexpr size_t szBits = sizeof(T) * 8;
-
-		T tValue = 0;
-		T tBitOn = 1;
-
-		for (size_t i = 0; i < szBits; ++i)
-		{
-			size_t szGroup = i / Shift;
-			if (szGroup % 2 == 1)//交替组
-			{
-				tValue |= tBitOn;
-			}
-
-			tBitOn <<= 1;
-		}
-
-		return tValue;
-	}();
+	template<std::unsigned_integral UT, size_t S>
+	requires(S >= 1 && ((size_t)std::numeric_limits<UT>::digits % (2 * S) == 0))
+	inline constexpr UT HighMask = (UT)(~LowMask<UT, S>);
 
 	/*
 	bits reverse
@@ -123,7 +125,7 @@ namespace CRC_TOOLS
 
 		[&] <size_t... i>(std::index_sequence<i...>) -> void
 		{
-			((uTmp = (uTmp & MaskR<UT, (1ULL << i)>) << (1ULL << i) | (uTmp & MaskL<UT, (1ULL << i)>) >> (1ULL << i)), ...);
+			((uTmp = (uTmp & LowMask<UT, (1ULL << i)>) << (1ULL << i) | (uTmp & HighMask<UT, (1ULL << i)>) >> (1ULL << i)), ...);
 		}(std::make_index_sequence<szExponent>{});
 
 		return std::bit_cast<T>(uTmp);
